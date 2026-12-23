@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Q1 Canvas Stream Testbed</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; margin: 2rem; color: #172033; }
+    canvas { border: 1px solid #8b95a5; background: #f5f6f8; display: block; }
+    #status { margin: 1rem 0; }
+    [role="alert"] { color: #a01818; font-weight: 700; min-height: 1.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Canvas Stream Testbed</h1>
+  <p id="status" aria-live="polite">Connecting…</p>
+  <canvas id="surface" width="640" height="300" aria-label="Live state canvas"></canvas>
+  <p id="balance">Balance: pending</p>
+  <div id="alert" role="alert" aria-live="assertive"></div>
+  <script>
+    (() => {
+      const canvas = document.querySelector("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const statusEl = document.querySelector("#status");
+      const balanceEl = document.querySelector("#balance");
+      const alertEl = document.querySelector("#alert");
+      const model = { status: "loading", balance: null, version: 0, offsetX: 0 };
+      const target = { x: 260, y: 110, w: 120, h: 60 };
+
+      function render() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "#d1d5db";
+        ctx.fillRect(target.x + model.offsetX, target.y, target.w, target.h);
+        if (model.status === "active") {
+          ctx.fillStyle = "#16a34a";
+          ctx.fillRect(target.x + model.offsetX, target.y, target.w, target.h);
+        }
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "16px sans-serif";
+        ctx.fillText(model.status === "active" ? "ACTIVE TARGET" : "LOADING", target.x + 8 + model.offsetX, target.y + 35);
+      }
+
+      function validBalance(value) {
+        // Accept ordinary decimal notation only; reject exponent strings and non-finite values.
+        return typeof value === "string" &&
+          /^-?(0|[1-9]\d*)(\.\d{1,2})?$/.test(value) &&
+          Number.isFinite(Number(value));
+      }
+
+      function applyMessage(message) {
+        if (message.type !== "state") return;
+        if (!validBalance(message.balance)) {
+          alertEl.textContent = "Structured boundary error: invalid balance format rejected.";
+          statusEl.textContent = "Stream update rejected";
+          return;
+        }
+        model.status = message.status;
+        model.balance = message.balance;
+        model.version = message.version;
+        balanceEl.textContent = `Balance: ${model.balance}`;
+        statusEl.textContent = `Stream state: ${model.status} (version ${model.version})`;
+        render();
+      }
+
+      const protocol = location.protocol === "https:" ? "wss" : "ws";
+      const socket = new WebSocket(`${protocol}://${location.host}/stream`);
+      socket.addEventListener("message", event => {
+        try { applyMessage(JSON.parse(event.data)); }
+        catch { alertEl.textContent = "Structured boundary error: malformed stream message."; }
+      });
+      socket.addEventListener("open", () => { statusEl.textContent = "WebSocket connected"; });
+      socket.addEventListener("error", () => { statusEl.textContent = "WebSocket error"; });
+
+      window.__canvasTest = {
+        sampleTarget() {
+          const x = target.x + model.offsetX + 5;
+          const y = target.y + 5;
+          const pixel = ctx.getImageData(x, y, 1, 1).data;
+          return { x, y, active: pixel[1] > 120 && pixel[0] < 80, rgba: [...pixel] };
+        },
+        adjustOffset(delta) { model.offsetX += delta; render(); },
+        getVersion() { return model.version; }
+      };
+      render();
+    })();
+  </script>
+</body>
+</html>

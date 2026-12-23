@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Q3 Shadow DOM Accessibility Testbed</title>
+</head>
+<body>
+  <h1>Nested component testbed</h1>
+  <enterprise-portal></enterprise-portal>
+
+  <script>
+    class SecuritySandbox extends HTMLElement {
+      constructor() {
+        super();
+        const root = this.attachShadow({ mode: "open" });
+        const button = document.createElement("button");
+        button.setAttribute("role", "button");
+        button.setAttribute("aria-label", "Authorize Ledger Funds");
+        button.setAttribute("aria-pressed", "false");
+        button.dataset.qaState = "unlocked-token";
+        button.textContent = "Authorize";
+        button.addEventListener("click", () => {
+          button.setAttribute("aria-pressed", "true");
+          button.dataset.qaState = "authorized";
+        });
+        root.append(button);
+      }
+    }
+    customElements.define("security-sandbox", SecuritySandbox);
+
+    class PaymentTerminal extends HTMLElement {
+      constructor() {
+        super();
+        const root = this.attachShadow({ mode: "closed" });
+        const wrapper = document.createElement("div");
+        wrapper.append(document.createElement("security-sandbox"));
+        root.append(wrapper);
+      }
+    }
+    customElements.define("payment-terminal", PaymentTerminal);
+
+    class EnterprisePortal extends HTMLElement {
+      constructor() {
+        super();
+        const root = this.attachShadow({ mode: "open" });
+        root.append(document.createElement("payment-terminal"));
+      }
+    }
+    customElements.define("enterprise-portal", EnterprisePortal);
+  </script>
+</body>
+</html>
